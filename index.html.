@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PRIEL: Stadium Legends</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #101522;
+    color: white;
+    font-family: system-ui, sans-serif;
+    text-align: center;
+    touch-action: none;
+  }
+  header { padding: 12px; background: #182238; }
+  h1 { margin: 0; color: #72f2a1; font-size: 22px; }
+  #score { font-size: 20px; margin-top: 5px; }
+  canvas {
+    display: block;
+    width: min(100vw, 900px);
+    height: auto;
+    margin: 10px auto;
+    border: 3px solid white;
+    border-radius: 12px;
+    background: #167a43;
+    touch-action: none;
+  }
+  .controls {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    padding: 8px 12px 20px;
+  }
+  button {
+    width: 76px;
+    height: 64px;
+    border: 0;
+    border-radius: 18px;
+    background: #72f2a1;
+    color: #101522;
+    font-size: 18px;
+    font-weight: bold;
+    touch-action: none;
+  }
+  #shoot { background: #ffd166; }
+  p { margin: 4px 12px 10px; color: #d2d9e8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PRIEL: Stadium Legends</h1>
+  <div id="score">Blau 0 – 0 Rot</div>
+</header>
+
+<canvas id="game" width="900" height="520"></canvas>
+<p>Bewege den blauen Spieler mit den Pfeilen. Schießen: Leertaste oder SCHUSS.</p>
+
+<div class="controls">
+  <button data-dir="up">▲</button>
+  <button data-dir="left">◀</button>
+  <button id="shoot">SCHUSS</button>
+  <button data-dir="right">▶</button>
+  <button data-dir="down">▼</button>
+</div>
+
+<script>
+const canvas = document.querySelector("#game");
+const ctx = canvas.getContext("2d");
+const scoreLabel = document.querySelector("#score");
+
+const player = { x: 180, y: 260, r: 17, speed: 4 };
+const opponent = { x: 680, y: 260, r: 17 };
+const ball = { x: 450, y: 260, r: 9, vx: 0, vy: 0 };
+const keys = new Set();
+let blueScore = 0, redScore = 0;
+const touch = new Set();
+
+function resetBall() {
+  ball.x = 450; ball.y = 260; ball.vx = 0; ball.vy = 0;
+  player.x = 180; player.y = 260;
+}
+
+function shoot() {
+  const dx = ball.x - player.x, dy = ball.y - player.y;
+  if (Math.hypot(dx, dy) < 55) {
+    ball.vx = 9;
+    ball.vy = (ball.y - 260) * 0.045;
+  }
+}
+
+function update() {
+  const up = keys.has("ArrowUp") || touch.has("up");
+  const down = keys.has("ArrowDown") || touch.has("down");
+  const left = keys.has("ArrowLeft") || touch.has("left");
+  const right = keys.has("ArrowRight") || touch.has("right");
+
+  if (up) player.y -= player.speed;
+  if (down) player.y += player.speed;
+  if (left) player.x -= player.speed;
+  if (right) player.x += player.speed;
+
+  player.x = Math.max(35, Math.min(865, player.x));
+  player.y = Math.max(35, Math.min(485, player.y));
+
+  // Ball bewegt sich und wird durch den Rasen leicht gebremst
+  ball.x += ball.vx; ball.y += ball.vy;
+  ball.vx *= 0.985; ball.vy *= 0.985;
+
+  // Spieler schubst den Ball beim Kontakt
+  const d = Math.hypot(ball.x - player.x, ball.y - player.y);
+  if (d < player.r + ball.r + 3 && d > 0) {
+    const angle = Math.atan2(ball.y - player.y, ball.x - player.x);
+    ball.vx += Math.cos(angle) * 1.2;
+    ball.vy += Math.sin(angle) * 1.2;
+  }
+
+  // Einfacher Gegner läuft dem Ball entgegen
+  opponent.x += Math.sign(ball.x - opponent.x) * 1.2;
+  opponent.y += Math.sign(ball.y - opponent.y) * 1.2;
+  if (Math.hypot(ball.x - opponent.x, ball.y - opponent.y) < 27) {
+    ball.vx -= 1.4;
+    ball.vy += (Math.random() - 0.5) * 2;
+  }
+
+  // Tore
+  if (ball.x < 20 && ball.y > 205 && ball.y < 315) {
+    redScore++; resetBall();
+  }
+  if (ball.x > 880 && ball.y > 205 && ball.y < 315) {
+    blueScore++; resetBall();
+  }
+
+  if (ball.y < 25 || ball.y > 495) ball.vy *= -0.8;
+  if (ball.x < 12 || ball.x > 888) ball.vx *= -0.8;
+
+  scoreLabel.textContent = `Blau ${blueScore} – ${redScore} Rot`;
+}
+
+function drawPlayer(x, y, color, label) {
+  ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+  ctx.fillStyle = "white"; ctx.font = "bold 12px system-ui";
+  ctx.textAlign = "center"; ctx.fillText(label, x, y + 4);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, 900, 520);
+
+  // Gestreifter Rasen
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = i % 2 ? "#19864b" : "#167a43";
+    ctx.fillRect(i * 100, 0, 100, 520);
+  }
+
+  // Spielfeldlinien und Tore
+  ctx.strokeStyle = "rgba(255,255,255,.9)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(25, 25, 850, 470);
+  ctx.beginPath(); ctx.moveTo(450, 25); ctx.lineTo(450, 495);
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(450, 260, 70, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeRect(25, 175, 110, 170);
+  ctx.strokeRect(765, 175, 110, 170);
+  ctx.fillStyle = "#ddd";
+  ctx.fillRect(0, 205, 25, 110);
+  ctx.fillRect(875, 205, 25, 110);
+
+  drawPlayer(player.x, player.y, "#2878ff", "10");
+  drawPlayer(opponent.x, opponent.y, "#f04452", "9");
+
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+  ctx.fillStyle = "white"; ctx.fill();
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener("keydown", e => {
+  keys.add(e.key);
+  if (e.code === "Space") shoot();
+});
+window.addEventListener("keyup", e => keys.delete(e.key));
+
+document.querySelectorAll("[data-dir]").forEach(button => {
+  const dir = button.dataset.dir;
+  button.addEventListener("pointerdown", e => {
+    e.preventDefault(); touch.add(dir); button.setPointerCapture(e.pointerId);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(event =>
+    button.addEventListener(event, () => touch.delete(dir))
+  );
+});
+document.querySelector("#shoot").addEventListener("pointerdown", e => {
+  e.preventDefault(); shoot();
+});
+
+loop();
+</script>
+</body>
+</html>
